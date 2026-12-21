@@ -1,5 +1,8 @@
-//! Single-zone Acer keyboard lighting. The only physical command exposed is
-//! the already verified InsydeDCHU full-keyboard colour transaction.
+//! KeyPrism's Rust library for single-zone lighting on the Acer Aspire 7 A715-79G.
+//!
+//! The animation engine computes one RGB value for the entire keyboard.
+//! Preview mode skips the vendor DLL. Live mode uses the verified InsydeDCHU
+//! full-keyboard colour transaction.
 
 pub mod audio;
 pub mod color;

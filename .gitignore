@@ -1,3 +1,4 @@
 vendor/*.dll
 preview.png
 /target/
+/dist/

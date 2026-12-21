@@ -34,7 +34,27 @@ Other Acer models may use different lighting controllers and are not guaranteed 
 
 KeyPrism generates RGB color values for lighting effects and sends them to the keyboard through the compatible vendor lighting interface. This approach avoids direct BIOS or embedded-controller modifications.
 
-## Getting started
+## Install on Windows
+
+Run `KeyPrism-0.4.1-Setup-x64.exe` and open KeyPrism from the Start menu.
+When upgrading from 0.4.0, use **Quit** on each KeyPrism tray icon before running setup.
+Setup installs for the current user and offers an optional desktop shortcut.
+The installer is unsigned and does not include Acer drivers or the vendor DLL.
+
+1. Select an effect and choose **Run preview** to see it on the onscreen keyboard.
+2. With the original Acer drivers installed, select **Keyboard** and **Apply to keys** to control the backlight. If automatic detection fails, place the laptop's original `InsydeDCHU.dll` in a `vendor` folder beside `KeyPrism.exe`.
+3. Choose **Save** to keep your settings, including the optional Windows sign-in preference. Settings are stored in `%APPDATA%\AcerRGB-SingleZone\settings.json`.
+
+**Stop** fades to black. Closing the window keeps the app running when the tray is available.
+Launch KeyPrism again or choose **Open KeyPrism** in the tray to return to the
+same window without restarting your effect.
+Use **Quit KeyPrism** in Settings to exit. The vendor interface cannot reliably restore
+the previous lighting, so quitting can leave the last color on.
+
+To uninstall, quit KeyPrism and remove it from Windows **Installed apps**.
+Your saved settings remain available for reinstall.
+
+## Build from source
 
 Clone the repository:
 
@@ -54,21 +74,20 @@ selects the stable Windows GNU toolchain. The PowerShell helper also looks in
 .\target\release\acer-rgb-single-zone.exe
 ```
 
-**Run Preview.bat** and **Run Rust Preview.bat** also open the
-preview. Select an effect and press **Start / Apply** to see the color strip.
+**Run Preview.bat** and **Run Rust Preview.bat** also open the preview.
 Preview skips the lighting DLL. Music uses WASAPI playback loopback and typing
 uses key-down notifications without reading characters.
 
-For physical lighting, use the laptop's original drivers and place its
-`InsydeDCHU.dll` in the repository's `vendor` folder or in a `vendor` folder
-beside the executable. The DLL is excluded from Git. Open **Run Lighting.bat** or run
-`.\target\release\acer-rgb-single-zone.exe --live` and press **Start / Apply**.
-**Stop** fades to black. Closing the window hides it in the tray when available.
-Choose **Quit** to exit. The interface cannot reliably restore the full
-pre-launch color, so quitting can leave the last color in place.
+### Build the installer
 
-**Save settings** persists the controls and applies the optional Windows
-sign-in checkbox. Settings are stored in `%APPDATA%\AcerRGB-SingleZone\settings.json`.
+Install Inno Setup 6 and run the packaging script from the repository root.
+Omit `-Compiler` if `ISCC.exe` is on PATH.
+
+```powershell
+.\installer\build.ps1 -Compiler 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+```
+
+The script builds the release executable and writes the versioned installer to `dist`.
 
 ### Rust validation
 

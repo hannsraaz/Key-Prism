@@ -1,37 +1,33 @@
 #![windows_subsystem = "windows"]
+mod instance;
+mod mark;
+mod panel;
 use std::sync::Arc;
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
     menu::{Menu, MenuEvent, MenuItem},
 };
 
-fn tray(ctx: &egui::Context) -> Result<TrayIcon, Box<dyn std::error::Error>> {
+fn tray(ctx: &egui::Context, hwnd: isize) -> Result<TrayIcon, Box<dyn std::error::Error>> {
     let menu = Menu::new();
     for (id, label) in [
-        ("show", "Open AcerRGB"),
+        ("show", "Open KeyPrism"),
         ("stop", "Stop lighting"),
         ("quit", "Quit"),
     ] {
         menu.append(&MenuItem::with_id(id, label, true, None))?;
     }
-    let pixels = (0..256)
-        .flat_map(|i| {
-            if i % 16 < 2 || i % 16 > 13 || i / 16 < 4 || i / 16 > 11 {
-                [0, 0, 0, 0]
-            } else if i % 3 == 0 {
-                [22, 27, 48, 255]
-            } else {
-                [80, 190, 255, 255]
-            }
-        })
-        .collect();
+    let pixels = mark::pixels(32);
     let icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("AcerRGB")
-        .with_icon(Icon::from_rgba(pixels, 16, 16)?)
+        .with_tooltip("KeyPrism")
+        .with_icon(Icon::from_rgba(pixels, 32, 32)?)
         .build()?;
     let wake = ctx.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+        if event.id.0 == "show" {
+            instance::restore(hwnd);
+        }
         if let Ok(mut slot) = MENU.lock() {
             *slot = Some(event.id.0);
         }
@@ -40,6 +36,7 @@ fn tray(ctx: &egui::Context) -> Result<TrayIcon, Box<dyn std::error::Error>> {
     Ok(icon)
 }
 static MENU: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static REOPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn startup(enabled: bool, live: bool) -> std::io::Result<()> {
     use winreg::{RegKey, enums::*};
@@ -60,16 +57,6 @@ fn startup(enabled: bool, live: bool) -> std::io::Result<()> {
         }
     }
 }
-fn picker(ui: &mut egui::Ui, hex: &mut String) {
-    ui.horizontal(|ui| {
-        let mut bytes = Color::parse(hex).unwrap_or_default().encode(1.0, 1.0);
-        if ui.color_edit_button_srgb(&mut bytes).changed() {
-            *hex = format!("{:02x}{:02x}{:02x}", bytes[0], bytes[1], bytes[2]);
-        }
-        ui.add(egui::TextEdit::singleline(hex).desired_width(90.));
-    });
-}
-
 use acer_rgb_single_zone::{
     color::Color,
     effects::Effect,
@@ -81,6 +68,12 @@ use acer_rgb_single_zone::{
 use eframe::egui;
 
 struct App {
+    applied: Option<Settings>,
+    preferences: bool,
+    running: bool,
+    output_live: bool,
+    preview_start: std::time::Instant,
+    reduced: bool,
     smoke: Option<(usize, std::time::Instant, u64)>,
     tray: Option<TrayIcon>,
     quitting: bool,
@@ -95,20 +88,23 @@ struct App {
 impl App {
     fn new(live: bool) -> Result<Self, String> {
         let hardware = Hardware::new(live).map_err(|error| error.to_string())?;
+        let settings = Settings::load();
         Ok(Self {
+            applied: None,
+            preferences: false,
+            running: false,
+            output_live: live,
+            preview_start: std::time::Instant::now(),
+            reduced: settings.reduce_motion.unwrap_or_else(panel::reduced_motion),
             smoke: None,
             tray: None,
             quitting: false,
             hidden: false,
             live,
-            settings: Settings::load(),
+            settings,
             engine: Arc::new(Engine::start(hardware)),
             hook: None,
-            message: if live {
-                "Ready · verified vendor interface enabled".into()
-            } else {
-                "Ready · dry run, vendor DLL will not load".into()
-            },
+            message: String::new(),
         })
     }
     fn effect(&self) -> Result<Effect, String> {
@@ -138,10 +134,27 @@ impl App {
         }
     }
     fn apply(&mut self) {
+        if self.smoke.is_some() {
+            self.output_live = false;
+        }
         match self.effect() {
             Ok(effect) => {
+                if self.live != self.output_live || self.engine.status().error.is_some() {
+                    match Hardware::new(self.output_live) {
+                        Ok(hw) => {
+                            self.engine = Arc::new(Engine::start(hw));
+                            self.live = self.output_live;
+                        }
+                        Err(err) => {
+                            self.message = err.to_string();
+                            return;
+                        }
+                    }
+                }
                 self.hook = None;
-                self.message = format!("{} active at 10 FPS", self.settings.effect);
+                self.message.clear();
+                self.applied = Some(self.settings.clone());
+                self.running = true;
                 self.engine.select(
                     effect.clone(),
                     AnimationSettings {
@@ -161,10 +174,11 @@ impl App {
         }
     }
     fn save_settings(&mut self) {
+        self.settings.reduce_motion = Some(self.reduced);
         match self
             .settings
             .save()
-            .and_then(|_| startup(self.settings.startup, self.live))
+            .and_then(|_| startup(self.settings.startup, self.output_live))
         {
             Ok(()) => self.message = "Settings saved locally".into(),
             Err(error) => self.message = format!("Could not save settings: {error}"),
@@ -220,15 +234,12 @@ impl eframe::App for App {
                     .store(true, std::sync::atomic::Ordering::Release);
             }
         }
-        match MENU.lock().unwrap().take().as_deref() {
-            Some("show") => {
-                self.hidden = false;
-                context.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                context.send_viewport_cmd(egui::ViewportCommand::Focus);
-            }
+        let action = MENU.lock().unwrap().take();
+        match action.as_deref() {
             Some("stop") => {
                 self.hook = None;
                 self.engine.stop();
+                self.running = false;
                 self.message = "Stopped".into();
             }
             Some("quit") => {
@@ -245,77 +256,71 @@ impl eframe::App for App {
             self.hidden = true;
             context.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
-        if !self.hidden {
-            context.request_repaint_after(std::time::Duration::from_millis(100));
+        if !self.quitting
+            && (REOPEN.swap(false, std::sync::atomic::Ordering::AcqRel)
+                || action.as_deref() == Some("show"))
+        {
+            self.hidden = false;
+            context.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            context.send_viewport_cmd(egui::ViewportCommand::Focus);
+            context.request_repaint();
         }
-        egui::CentralPanel::default().show(context, |ui| {
-            ui.heading("AcerRGB · single-zone lighting");
-            ui.label("Acer Aspire 7 A715-79G · full keyboard · fixed safe 10 FPS");
-            ui.add_space(8.0);
-            egui::Grid::new("controls").num_columns(2).spacing([18.0, 8.0]).show(ui, |ui| {
-                ui.label("Effect"); egui::ComboBox::from_id_salt("effect").selected_text(&self.settings.effect).show_ui(ui, |ui| { for name in ["Static", "Rainbow", "Breathing", "Music", "Typing"] { ui.selectable_value(&mut self.settings.effect, name.to_owned(), name); } }); ui.end_row();
-                ui.label("Base / idle colour"); picker(ui,&mut self.settings.color); ui.end_row();
-                ui.label("Typing flash colour"); picker(ui,&mut self.settings.flash_color); ui.end_row();
-                ui.label("Brightness"); ui.add(egui::Slider::new(&mut self.settings.brightness, 0.0..=1.0)); ui.end_row();
-                ui.label("Output gamma"); ui.add(egui::Slider::new(&mut self.settings.gamma, 1.0..=3.0)); ui.end_row();
-                ui.label("Cycle / breath duration"); ui.add(egui::Slider::new(&mut self.settings.duration, 0.2..=30.0).suffix(" s")); ui.end_row();
-                ui.label("Rainbow saturation"); ui.add(egui::Slider::new(&mut self.settings.saturation, 0.0..=1.0)); ui.end_row();
-                ui.label("Breathing minimum"); ui.add(egui::Slider::new(&mut self.settings.minimum, 0.0..=1.0)); ui.end_row();
-                ui.label("Music sensitivity"); ui.add(egui::Slider::new(&mut self.settings.sensitivity, 0.1..=5.0)); ui.end_row();
-                ui.label("Typing intensity"); ui.add(egui::Slider::new(&mut self.settings.intensity, 0.0..=1.0)); ui.end_row();
-                ui.label("Typing fade duration"); ui.add(egui::Slider::new(&mut self.settings.decay, 0.1..=10.0).suffix(" s")); ui.end_row();
-            });
-            ui.add_space(8.0);
-            ui.checkbox(&mut self.settings.startup,"Start saved effect at sign-in (use Save settings)");
-            ui.horizontal(|ui| { if ui.button("Start / Apply").clicked() { self.apply(); } if ui.button("Stop").clicked() { self.hook = None; self.engine.stop(); self.message = "Fading to black".into(); } if ui.button("Save settings").clicked() { self.save_settings(); } if ui.button("Quit").clicked(){self.quitting=true;context.send_viewport_cmd(egui::ViewportCommand::Close);} });
-            ui.separator();
-            let status = self.engine.status();
-            let [r,g,b]=status.hardware.last_rgb.unwrap_or_default();
-            let (rect,_)=ui.allocate_exact_size(egui::vec2(ui.available_width(),24.),egui::Sense::hover());
-            ui.painter().rect_filled(rect,5.,egui::Color32::from_rgb(r,g,b));
-            ui.label(&self.message);
-            ui.label(format!("{} · {} rendered frames · {} hardware writes · {} duplicates skipped · {:.2} ms last write", status.active_effect, status.frames, status.hardware.writes, status.hardware.duplicate_writes_skipped, status.hardware.last_latency_ms));
-            if !status.audio_status.is_empty() { ui.label(status.audio_status); }
-            if let Some(error) = status.error { ui.colored_label(egui::Color32::RED, error); }
-            ui.separator();
-            ui.small(if self.live { "Live mode uses only the verified full-keyboard vendor transaction. It never accesses raw EC registers or firmware." } else { "Dry run performs no DLL load or physical lighting writes." });
-            ui.small("Typing receives a notification only: no key payload is read, retained, logged or transmitted. Music captures only Windows playback loopback; it never opens a microphone.");
-            ui.small("External pre-launch lighting cannot be safely restored because the verified interface has no complete RGB readback. Stop fades to black.");
-        });
+        self.panel(context);
     }
 }
 
 fn main() -> eframe::Result<()> {
     let smoke = std::env::args().any(|arg| arg == "--smoke");
     let live = !smoke && std::env::args().any(|argument| argument == "--live");
-    let app = App::new(live).unwrap_or_else(|error| {
-        let message: Vec<_> = format!("AcerRGB could not start. {error}")
-            .encode_utf16()
-            .chain([0])
-            .collect();
-        unsafe {
-            windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
-                std::ptr::null_mut(),
-                message.as_ptr(),
-                windows_sys::w!("AcerRGB"),
-                16,
-            );
+    // Claim the GUI before opening the DLL, starting the engine or loading settings.
+    let instance = if smoke {
+        None
+    } else {
+        let name = "Local\\KeyPrism.Open\0".encode_utf16().collect::<Vec<_>>();
+        match instance::claim(&name) {
+            Ok(Some(event)) => Some(event),
+            Ok(None) => return Ok(()),
+            Err(error) => startup_error(error),
         }
-        std::process::exit(1);
-    });
+    };
+    let app = App::new(live).unwrap_or_else(|error| startup_error(error));
     eframe::run_native(
-        if live {
-            "AcerRGB · LIVE"
-        } else {
-            "AcerRGB · Dry Run"
-        },
+        "KeyPrism",
         eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_inner_size([560.0, 660.0]),
+            viewport: egui::ViewportBuilder::default()
+                .with_inner_size([900., 640.])
+                .with_min_inner_size([760., 560.])
+                .with_icon(egui::IconData {
+                    rgba: mark::pixels(64),
+                    width: 64,
+                    height: 64,
+                }),
             ..Default::default()
         },
         Box::new(move |cc| {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            let RawWindowHandle::Win32(win) = cc.window_handle()?.as_raw() else {
+                return Err("Expected a Windows window handle".into());
+            };
+            let hwnd = win.hwnd.get();
+            if let Some(event) = instance {
+                instance::listen(event, cc.egui_ctx.clone(), hwnd)?;
+            }
+            panel::style(&cc.egui_ctx);
             let mut app = app;
-            app.tray = tray(&cc.egui_ctx).ok();
+            #[cfg(feature = "capture-ui")]
+            if let Ok(mode) = std::env::var("KEYPRISM_SCREEN") {
+                app.settings = Settings {
+                    effect: mode.clone(),
+                    ..Default::default()
+                };
+                app.preferences = mode == "Settings";
+                if app.preferences {
+                    app.settings.effect = "Rainbow".into();
+                }
+            }
+            app.tray = tray(&cc.egui_ctx, hwnd).ok();
             if smoke {
                 assert!(app.tray.is_some(), "Tray setup failed");
                 app.settings = Settings {
@@ -330,4 +335,20 @@ fn main() -> eframe::Result<()> {
             Ok(Box::new(app))
         }),
     )
+}
+
+fn startup_error(error: impl std::fmt::Display) -> ! {
+    let message: Vec<_> = format!("KeyPrism could not start. {error}")
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
+            std::ptr::null_mut(),
+            message.as_ptr(),
+            windows_sys::w!("KeyPrism"),
+            16,
+        );
+    }
+    std::process::exit(1);
 }

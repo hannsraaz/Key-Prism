@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub effect: String,
@@ -16,6 +16,7 @@ pub struct Settings {
     pub intensity: f32,
     pub decay: f32,
     pub startup: bool,
+    pub reduce_motion: Option<bool>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -32,6 +33,7 @@ impl Default for Settings {
             intensity: 1.0,
             decay: 0.7,
             startup: false,
+            reduce_motion: None,
         }
     }
 }

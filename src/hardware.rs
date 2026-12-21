@@ -179,6 +179,7 @@ fn dll_candidates() -> Vec<PathBuf> {
         }
     }
     if let Ok(root) = std::env::var("WINDIR") {
+        candidates.push(Path::new(&root).join("System32/DriverStore/FileRepository/acpibridge1.inf_amd64_2a0208b3676c8a9c/InsydeDCHU.dll"));
         candidates.push(Path::new(&root).join("System32/DriverStore/FileRepository/acpibridge1.inf_amd64_6172acb3e289f51f/InsydeDCHU.dll"));
     }
     candidates.push(PathBuf::from(

@@ -20,11 +20,12 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
 name = "acer-rgb-single-zone"
-version = "0.3.0"
+version = "0.4.1"
 dependencies = [
  "dirs-next",
  "eframe",
  "libloading",
+ "raw-window-handle",
  "rustfft",
  "serde",
  "serde_json",

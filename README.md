@@ -3,7 +3,7 @@
 **Your keyboard. Your colors. Your rhythm.**
 
 ![Platform](https://img.shields.io/badge/Platform-Windows-blue)
-![Language](https://img.shields.io/badge/Language-Rust%20%2B%20Python-orange)
+![Language](https://img.shields.io/badge/Language-Rust-orange)
 ![Hardware](https://img.shields.io/badge/Hardware-Acer%20Aspire%207-green)
 
 KeyPrism is a lightweight RGB keyboard lighting controller designed for the Acer Aspire 7. It aims to bring dynamic lighting effects to compatible laptop keyboards through the existing vendor lighting interface, without requiring custom firmware or BIOS modifications.
@@ -25,7 +25,7 @@ The project focuses on four lighting modes:
 | --- | --- |
 | Laptop | Acer Aspire 7 A715-79G |
 | Operating system | Windows |
-| Build | Native Rust for Windows x64, or Python 3.11 (64-bit) |
+| Build | Native Rust for Windows x64 |
 | Lighting interface | Acer/Insyde vendor interface (`InsydeDCHU.dll`) |
 
 Other Acer models may use different lighting controllers and are not guaranteed to work.
@@ -54,21 +54,21 @@ selects the stable Windows GNU toolchain. The PowerShell helper also looks in
 .\target\release\acer-rgb-single-zone.exe
 ```
 
-The executable runs without Python. **Run Rust Preview.bat** also opens the
+**Run Preview.bat** and **Run Rust Preview.bat** also open the
 preview. Select an effect and press **Start / Apply** to see the color strip.
 Preview skips the lighting DLL. Music uses WASAPI playback loopback and typing
 uses key-down notifications without reading characters.
 
 For physical lighting, use the laptop's original drivers and place its
 `InsydeDCHU.dll` in the repository's `vendor` folder or in a `vendor` folder
-beside the executable. The DLL is excluded from Git. Launch
+beside the executable. The DLL is excluded from Git. Open **Run Lighting.bat** or run
 `.\target\release\acer-rgb-single-zone.exe --live` and press **Start / Apply**.
 **Stop** fades to black. Closing the window hides it in the tray when available.
 Choose **Quit** to exit. The interface cannot reliably restore the full
 pre-launch color, so quitting can leave the last color in place.
 
 **Save settings** persists the controls and applies the optional Windows
-sign-in checkbox. Both versions share the settings file and startup entry.
+sign-in checkbox. Settings are stored in `%APPDATA%\AcerRGB-SingleZone\settings.json`.
 
 ### Rust validation
 
@@ -86,17 +86,6 @@ Start-Process .\target\release\acer-rgb-single-zone.exe -ArgumentList '--smoke' 
 The GUI smoke test forces preview mode, checks the tray and playback loopback,
 simulates typing flashes and verifies the fade to black. It requires a Windows
 desktop and playback endpoint. Exit code zero indicates success.
-
-### Python version
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
-.\.venv\Scripts\python.exe launch.py
-```
-
-The original **Run Preview.bat**, **Run Lighting.bat** and JSON test reports
-belong to the Python implementation.
 
 ## Limitations
 

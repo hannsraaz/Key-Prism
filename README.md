@@ -1,19 +1,24 @@
-# KeyPrism
+<h1 align="center">KeyPrism</h1>
 
-**Your keyboard. Your colors. Your rhythm.**
+<p align="center">Full-keyboard RGB lighting for the Acer Aspire 7 A715-79G.<br>
+Preview effects, tune colors, and keep your lighting running from the Windows tray.</p>
 
-![Platform](https://img.shields.io/badge/Platform-Windows-blue)
-![Language](https://img.shields.io/badge/Language-Rust-orange)
-![Hardware](https://img.shields.io/badge/Hardware-Acer%20Aspire%207-green)
+<p align="center">
+  <a href="https://github.com/hannsraaz/Key-Prism/releases/latest/download/KeyPrism-Setup-x64.exe"><img src="docs/download.svg" alt="Download the latest KeyPrism installer for Windows x64" width="298"></a><br>
+  <a href="https://github.com/hannsraaz/Key-Prism/releases/latest">Release notes and SHA-256</a> · <a href="#install-on-windows">Installation instructions</a>
+</p>
 
-KeyPrism is a lightweight RGB keyboard lighting controller designed for the Acer Aspire 7. It aims to bring dynamic lighting effects to compatible laptop keyboards through the existing vendor lighting interface, without requiring custom firmware or BIOS modifications.
+![Reactive typing with a blue idle color, white flash and adjustable fade time](docs/screenshots/typing.png)
 
-## Features
+| Rainbow | Settings |
+| :---: | :---: |
+| [![Rainbow preview with cycle duration and saturation controls](docs/screenshots/rainbow.png)](docs/screenshots/rainbow.png) | [![Settings for gamma, startup and reduced motion](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
 
-The project focuses on four lighting modes:
+## Lighting effects
 
 | Effect | Description |
 | --- | --- |
+| Solid color | Pick a color from the palette or enter a hex value. |
 | Rainbow | Smooth, full-keyboard transitions through the color spectrum. |
 | Breathing | Gradual fade-in and fade-out lighting. |
 | Music Sync | Lighting that reacts to audio activity. |
@@ -36,8 +41,8 @@ KeyPrism generates RGB color values for lighting effects and sends them to the k
 
 ## Install on Windows
 
-Run `KeyPrism-0.4.1-Setup-x64.exe` and open KeyPrism from the Start menu.
 When upgrading from 0.4.0, use **Quit** on each KeyPrism tray icon before running setup.
+[Download the latest installer](https://github.com/hannsraaz/Key-Prism/releases/latest/download/KeyPrism-Setup-x64.exe), run it, and open KeyPrism from the Start menu.
 Setup installs for the current user and offers an optional desktop shortcut.
 The installer is unsigned and does not include Acer drivers or the vendor DLL.
 
@@ -88,6 +93,7 @@ Omit `-Compiler` if `ISCC.exe` is on PATH.
 ```
 
 The script builds the release executable and writes the versioned installer to `dist`.
+For each GitHub release, upload the same installer as `KeyPrism-Setup-x64.exe` so the download button follows the latest release.
 
 ### Rust validation
 

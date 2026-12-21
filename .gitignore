@@ -5,3 +5,4 @@ _imported_reference/
 vendor/*.dll
 *.egg-info/
 preview.png
+/target/

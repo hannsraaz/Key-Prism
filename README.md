@@ -3,7 +3,7 @@
 **Your keyboard. Your colors. Your rhythm.**
 
 ![Platform](https://img.shields.io/badge/Platform-Windows-blue)
-![Language](https://img.shields.io/badge/Language-Python-yellow)
+![Language](https://img.shields.io/badge/Language-Rust%20%2B%20Python-orange)
 ![Hardware](https://img.shields.io/badge/Hardware-Acer%20Aspire%207-green)
 
 KeyPrism is a lightweight RGB keyboard lighting controller designed for the Acer Aspire 7. It aims to bring dynamic lighting effects to compatible laptop keyboards through the existing vendor lighting interface, without requiring custom firmware or BIOS modifications.
@@ -25,7 +25,7 @@ The project focuses on four lighting modes:
 | --- | --- |
 | Laptop | Acer Aspire 7 A715-79G |
 | Operating system | Windows |
-| Runtime | Python 3.11 (64-bit) |
+| Build | Native Rust for Windows x64, or Python 3.11 (64-bit) |
 | Lighting interface | Acer/Insyde vendor interface (`InsydeDCHU.dll`) |
 
 Other Acer models may use different lighting controllers and are not guaranteed to work.
@@ -39,11 +39,64 @@ KeyPrism generates RGB color values for lighting effects and sends them to the k
 Clone the repository:
 
 ```bash
-git clone https://github.com/hannsraaz/keyprism.git
-cd keyprism
+git clone https://github.com/hannsraaz/Acer-backlit-animation.git
+cd Acer-backlit-animation
 ```
 
-Use a compatible Windows laptop with its original vendor lighting drivers installed. Follow the setup and launch instructions provided with the source code.
+### Rust app
+
+Install Rust through rustup and put 64-bit MinGW binutils on PATH. The project
+selects the stable Windows GNU toolchain. The PowerShell helper also looks in
+`target\w64devkit\bin` and uses Rust's bundled linker libraries.
+
+```powershell
+.\cargo-rgb.ps1 build --locked --release
+.\target\release\acer-rgb-single-zone.exe
+```
+
+The executable runs without Python. **Run Rust Preview.bat** also opens the
+preview. Select an effect and press **Start / Apply** to see the color strip.
+Preview skips the lighting DLL. Music uses WASAPI playback loopback and typing
+uses key-down notifications without reading characters.
+
+For physical lighting, use the laptop's original drivers and place its
+`InsydeDCHU.dll` in the repository's `vendor` folder or in a `vendor` folder
+beside the executable. The DLL is excluded from Git. Launch
+`.\target\release\acer-rgb-single-zone.exe --live` and press **Start / Apply**.
+**Stop** fades to black. Closing the window hides it in the tray when available.
+Choose **Quit** to exit. The interface cannot reliably restore the full
+pre-launch color, so quitting can leave the last color in place.
+
+**Save settings** persists the controls and applies the optional Windows
+sign-in checkbox. Both versions share the settings file and startup entry.
+
+### Rust validation
+
+All four effects were physically tested on one Acer Aspire 7 A715-79G with
+the scheduler capped at 10 FPS. The tester confirmed smooth transitions and
+typing response. The successful runs reported zero failed color transactions.
+Higher rates have only been benchmarked in software.
+
+```powershell
+.\cargo-rgb.ps1 test --locked
+.\cargo-rgb.ps1 test --locked benchmark_preview -- --ignored --nocapture
+Start-Process .\target\release\acer-rgb-single-zone.exe -ArgumentList '--smoke' -Wait -PassThru
+```
+
+The GUI smoke test forces preview mode, checks the tray and playback loopback,
+simulates typing flashes and verifies the fade to black. It requires a Windows
+desktop and playback endpoint. Exit code zero indicates success.
+
+### Python version
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe launch.py
+```
+
+The original **Run Preview.bat**, **Run Lighting.bat** and JSON test reports
+belong to the Python implementation.
 
 ## Limitations
 

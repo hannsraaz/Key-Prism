@@ -39,8 +39,8 @@ KeyPrism generates RGB color values for lighting effects and sends them to the k
 Clone the repository:
 
 ```bash
-git clone https://github.com/hannsraaz/Acer-backlit-animation.git
-cd Acer-backlit-animation
+git clone https://github.com/hannsraaz/Key-Prism.git
+cd Key-Prism
 ```
 
 ### Rust app

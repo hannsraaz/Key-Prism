@@ -12,7 +12,7 @@ Preview effects, tune colors, and keep your lighting running from the Windows tr
 
 | Rainbow | Settings |
 | :---: | :---: |
-| [![Rainbow preview with cycle duration and saturation controls](docs/screenshots/rainbow.png)](docs/screenshots/rainbow.png) | [![Settings for gamma, startup and reduced motion](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+| [![Rainbow preview with cycle duration and saturation controls](docs/screenshots/rainbow.png)](docs/screenshots/rainbow.png) | [![Backlight sleep timers for battery and AC power, refresh and diagnostic settings](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
 
 ## Lighting effects
 
@@ -41,7 +41,7 @@ KeyPrism generates RGB color values for lighting effects and sends them to the k
 
 ## Install on Windows
 
-When upgrading from 0.4.0, use **Quit** on each KeyPrism tray icon before running setup.
+Before upgrading, choose **Quit** from the KeyPrism tray menu.
 [Download the latest installer](https://github.com/hannsraaz/Key-Prism/releases/latest/download/KeyPrism-Setup-x64.exe), run it, and open KeyPrism from the Start menu.
 Setup installs for the current user and offers an optional desktop shortcut.
 The installer is unsigned and does not include Acer drivers or the vendor DLL.
@@ -58,6 +58,40 @@ the previous lighting, so quitting can leave the last color on.
 
 To uninstall, quit KeyPrism and remove it from Windows **Installed apps**.
 Your saved settings remain available for reinstall.
+
+### Backlight sleep
+
+In **Settings**, choose **Sleep when plugged in** and **Sleep on battery** separately.
+Each timer ranges from 15 seconds to one hour. **Off** disables the KeyPrism
+timer for that power source. Both default to Off. Choose **Save** to remember
+your choices. Use **Run preview** to try the timers without changing the keyboard.
+
+When a timer expires, KeyPrism turns the backlight black and pauses the effect
+until keyboard, mouse or touchpad activity resumes. This uses the Windows
+last-input time without reading characters. Applying an effect, changing the
+active timer or switching power sources starts a fresh countdown. **Stop** cancels
+automatic wake. The timers do not change Windows sleep or display settings.
+
+### Keep lighting active
+
+In **Settings**, turn on **Keep lighting active** and choose **Save**.
+Select an effect, then choose **Keyboard** and **Apply to keys**. The option also
+works in preview without touching the keyboard. Close the window to keep the
+effect running in the tray. **Stop** and **Quit** end refreshes.
+
+KeyPrism resends a steady, nonblack color after 15 seconds without a color
+change on AC power or 25 seconds on battery. A backlight sleep timer takes
+priority over these refreshes. Changing animations already
+send updates. Windows resume and power-source notifications trigger a refresh
+after a short delay. This does not prevent Windows sleep or change your power
+plan. The vendor interface cannot read the visible color, so the app cannot
+confirm an external override or guarantee that the backlight stays on.
+
+Enable **Local diagnostic log** to record local timestamps, preview or keyboard
+mode, effect selection, power events, refresh attempts, and write errors.
+Use **Open log folder** to find `lighting.log` next to your settings.
+The log rotates at 256 KiB and keeps one previous file. No characters, key
+events, or audio samples are logged. Both options default to off.
 
 ## Build from source
 
@@ -105,6 +139,7 @@ Higher rates have only been benchmarked in software.
 ```powershell
 .\cargo-rgb.ps1 test --locked
 .\cargo-rgb.ps1 test --locked benchmark_preview -- --ignored --nocapture
+.\cargo-rgb.ps1 test --locked full_idle_intervals -- --ignored --nocapture
 Start-Process .\target\release\acer-rgb-single-zone.exe -ArgumentList '--smoke' -Wait -PassThru
 ```
 

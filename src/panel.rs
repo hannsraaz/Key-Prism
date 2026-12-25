@@ -277,6 +277,32 @@ struct Rows<'a> {
     h: f32,
 }
 impl Rows<'_> {
+    fn sleep_timer(&mut self, name: &str, seconds: &mut u32) {
+        let r = self.row(name);
+        let display = |n: u32| match n {
+            0 => "Off".to_string(),
+            15 | 30 => format!("{n} seconds"),
+            60 => "1 minute".to_string(),
+            _ => format!("{} minutes", n / 60),
+        };
+        self.ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(rect(r.right() - 162., r.center().y - 15., 144., 30.))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+            |ui| {
+                ui.spacing_mut().interact_size.y = 28.;
+                egui::ComboBox::from_id_salt(name)
+                    .width(144.)
+                    .height(310.)
+                    .selected_text(display(*seconds))
+                    .show_ui(ui, |ui| {
+                        for t in acer_rgb_single_zone::settings::SleepTimers::OPTIONS {
+                            ui.selectable_value(seconds, t, display(t));
+                        }
+                    });
+            },
+        );
+    }
     fn row(&mut self, name: &str) -> Rect {
         let r = rect(self.x, self.y, self.w, self.h);
         label(
@@ -520,11 +546,12 @@ impl App {
                         ui,
                         x,
                         75.,
-                        "Lighting and startup preferences",
+                        "Backlight sleep follows keyboard and mouse inactivity.",
                         FontId::proportional(14.),
                         MUTED,
                     );
-                    paint.rect_filled(rect(x, y, width, row_h * 3.), 14., ROW);
+                    let row_h = ((foot - y - 136.) / 7.).clamp(34., 52.);
+                    paint.rect_filled(rect(x, y, width, row_h * 7.), 14., ROW);
                     let mut rows = Rows {
                         ui,
                         x,
@@ -532,18 +559,28 @@ impl App {
                         w: width,
                         h: row_h,
                     };
+                    let old_timers = self.settings.sleep;
+                    rows.sleep_timer("Sleep when plugged in", &mut self.settings.sleep.plugged_in);
+                    rows.sleep_timer("Sleep on battery", &mut self.settings.sleep.battery);
+                    if self.settings.sleep != old_timers {
+                        self.engine.set_sleep_timers(self.settings.sleep);
+                        if let Some(s) = self.applied.as_mut() {
+                            s.sleep = self.settings.sleep;
+                        }
+                        self.message = "Save to keep these settings".into();
+                    }
                     rows.slider("Output gamma", &mut self.settings.gamma, 1., 3., "");
                     let no_motion = self.reduced;
-                    for (i, (name, flag)) in [
+                    let before = (self.settings.keep_active, self.settings.diagnostics);
+                    for (name, flag) in [
+                        ("Keep lighting active", &mut self.settings.keep_active),
+                        ("Local diagnostic log", &mut self.settings.diagnostics),
                         (
                             "Start saved effect at Windows sign-in",
                             &mut self.settings.startup,
                         ),
                         ("Reduce preview motion", &mut self.reduced),
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    {
+                    ] {
                         let r = rows.row(name);
                         let toggle = rows
                             .ui
@@ -580,29 +617,46 @@ impl App {
                             10.,
                             C::WHITE,
                         );
+                    }
+                    for i in 1..7 {
                         paint.hline(
                             x + 18.0..=x + width - 18.,
-                            y + (i + 1) as f32 * row_h,
+                            y + i as f32 * row_h,
                             Stroke::new(1.0_f32, EDGE),
                         );
                     }
-                    let info = y + row_h * 3. + 34.;
+                    if before != (self.settings.keep_active, self.settings.diagnostics) {
+                        self.engine
+                            .configure(self.settings.keep_active, self.settings.diagnostics);
+                        if let Some(s) = self.applied.as_mut() {
+                            s.keep_active = self.settings.keep_active;
+                            s.diagnostics = self.settings.diagnostics;
+                        }
+                        self.message = "Save to keep these settings".into();
+                    }
+                    let info = y + row_h * 7. + 22.;
                     label(
                         ui,
                         x,
                         info,
-                        "Acer Aspire 7   ·   A715-79G",
+                        if status.log_failed {
+                            "Diagnostic log unavailable or incomplete"
+                        } else if !self.power_events {
+                            "Windows power notifications unavailable"
+                        } else {
+                            "Acer Aspire 7   ·   A715-79G"
+                        },
                         strong(16.),
                         INK,
                     );
                     label(
                         ui,
                         x,
-                        info + 31.,
+                        info + 24.,
                         &format!(
-                            "{} updates   ·   {} duplicates skipped   ·   {:.1} ms last write",
+                            "{} updates   ·   {} refreshes   ·   {:.1} ms last write",
                             status.hardware.writes,
-                            status.hardware.duplicate_writes_skipped,
+                            status.refreshes,
                             status.hardware.last_latency_ms
                         ),
                         FontId::proportional(14.),
@@ -611,12 +665,28 @@ impl App {
                     label(
                         ui,
                         x,
-                        info + 65.,
-                        "Close to keep running in the tray. Quit leaves the last color on.",
+                        info + 48.,
+                        "Keep lighting active refreshes colors until the sleep timer expires.",
                         FontId::proportional(14.),
                         MUTED,
                     );
-                    if action(ui, rect(x, info + 92., 132., 34.), "Quit KeyPrism", false) {
+                    if action(
+                        ui,
+                        rect(x + 146., info + 68., 154., 34.),
+                        "Open log folder",
+                        false,
+                    ) {
+                        let dir = Settings::path().parent().unwrap().to_owned();
+                        if std::fs::create_dir_all(&dir)
+                            .and_then(|_| {
+                                std::process::Command::new("explorer.exe").arg(dir).spawn()
+                            })
+                            .is_err()
+                        {
+                            self.message = "Cannot open log folder".into();
+                        }
+                    }
+                    if action(ui, rect(x, info + 68., 132., 34.), "Quit KeyPrism", false) {
                         self.quitting = true;
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
@@ -700,7 +770,9 @@ impl App {
                     } else {
                         self.preview_start.elapsed().as_secs_f64()
                     }) + 0.5 * s.duration as f64;
-                    let preview = if self.running
+                    let preview = if self.running && status.asleep {
+                        [0; 3]
+                    } else if self.running
                         && status.active_effect == s.effect
                         && !self.reduced
                         && self.applied.as_ref() == Some(s)
@@ -724,7 +796,9 @@ impl App {
                 paint.hline(side..=w, foot, Stroke::new(1.0_f32, EDGE));
                 let b = foot + 20.;
                 let active = if self.live { "Keyboard" } else { "Preview" };
-                let state = if self.running {
+                let state = if self.running && status.asleep {
+                    format!("{active}  ·  Backlight asleep")
+                } else if self.running {
                     format!("{}  ·  {}", active, status.active_effect)
                 } else {
                     "Ready".into()

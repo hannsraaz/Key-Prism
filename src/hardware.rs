@@ -103,9 +103,17 @@ impl Hardware {
     }
 
     pub fn apply(&self, rgb: [u8; 3]) -> Result<(), HardwareError> {
+        self.submit(rgb, false)
+    }
+
+    pub(crate) fn is_live(&self) -> bool {
+        matches!(*self.driver.lock().unwrap(), Driver::Live(_))
+    }
+
+    pub(crate) fn submit(&self, rgb: [u8; 3], refresh: bool) -> Result<(), HardwareError> {
         let started = std::time::Instant::now();
         let mut stats = self.stats.lock().expect("hardware stats lock poisoned");
-        if stats.last_rgb == Some(rgb) {
+        if !refresh && stats.last_rgb == Some(rgb) {
             stats.duplicate_writes_skipped += 1;
             return Ok(());
         }

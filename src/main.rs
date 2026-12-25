@@ -2,6 +2,7 @@
 mod instance;
 mod mark;
 mod panel;
+mod power;
 use std::sync::Arc;
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
@@ -71,6 +72,7 @@ struct App {
     applied: Option<Settings>,
     preferences: bool,
     running: bool,
+    power_events: bool,
     output_live: bool,
     preview_start: std::time::Instant,
     reduced: bool,
@@ -93,6 +95,7 @@ impl App {
             applied: None,
             preferences: false,
             running: false,
+            power_events: false,
             output_live: live,
             preview_start: std::time::Instant::now(),
             reduced: settings.reduce_motion.unwrap_or_else(panel::reduced_motion),
@@ -143,6 +146,7 @@ impl App {
                     match Hardware::new(self.output_live) {
                         Ok(hw) => {
                             self.engine = Arc::new(Engine::start(hw));
+                            power::target(&self.engine);
                             self.live = self.output_live;
                         }
                         Err(err) => {
@@ -155,6 +159,9 @@ impl App {
                 self.message.clear();
                 self.applied = Some(self.settings.clone());
                 self.running = true;
+                self.engine.set_sleep_timers(self.settings.sleep);
+                self.engine
+                    .configure(self.settings.keep_active, self.settings.diagnostics);
                 self.engine.select(
                     effect.clone(),
                     AnimationSettings {
@@ -309,6 +316,8 @@ fn main() -> eframe::Result<()> {
             }
             panel::style(&cc.egui_ctx);
             let mut app = app;
+            app.power_events = power::install(hwnd);
+            power::target(&app.engine);
             #[cfg(feature = "capture-ui")]
             if let Ok(mode) = std::env::var("KEYPRISM_SCREEN") {
                 app.settings = Settings {
@@ -322,6 +331,7 @@ fn main() -> eframe::Result<()> {
             }
             app.tray = tray(&cc.egui_ctx, hwnd).ok();
             if smoke {
+                assert!(app.power_events, "Power notifications unavailable");
                 assert!(app.tray.is_some(), "Tray setup failed");
                 app.settings = Settings {
                     brightness: 1.0,

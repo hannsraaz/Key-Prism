@@ -6,6 +6,7 @@
 
 pub mod audio;
 pub mod color;
+mod diagnostics;
 pub mod effects;
 pub mod engine;
 pub mod hardware;

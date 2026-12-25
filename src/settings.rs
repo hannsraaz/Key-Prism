@@ -1,6 +1,24 @@
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SleepTimers {
+    pub plugged_in: u32,
+    pub battery: u32,
+}
+
+impl SleepTimers {
+    pub const OPTIONS: [u32; 10] = [0, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+    pub fn seconds(self, battery: bool) -> u32 {
+        if battery {
+            self.battery
+        } else {
+            self.plugged_in
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -16,6 +34,9 @@ pub struct Settings {
     pub intensity: f32,
     pub decay: f32,
     pub startup: bool,
+    pub keep_active: bool,
+    pub sleep: SleepTimers,
+    pub diagnostics: bool,
     pub reduce_motion: Option<bool>,
 }
 impl Default for Settings {
@@ -33,6 +54,9 @@ impl Default for Settings {
             intensity: 1.0,
             decay: 0.7,
             startup: false,
+            keep_active: false,
+            sleep: SleepTimers::default(),
+            diagnostics: false,
             reduce_motion: None,
         }
     }
@@ -68,7 +92,9 @@ impl Settings {
         matches!(
             self.effect.as_str(),
             "Static" | "Rainbow" | "Breathing" | "Music" | "Typing"
-        ) && crate::color::Color::parse(&self.color).is_ok()
+        ) && SleepTimers::OPTIONS.contains(&self.sleep.plugged_in)
+            && SleepTimers::OPTIONS.contains(&self.sleep.battery)
+            && crate::color::Color::parse(&self.color).is_ok()
             && crate::color::Color::parse(&self.flash_color).is_ok()
             && (0.0..=1.0).contains(&self.brightness)
             && (1.0..=3.0).contains(&self.gamma)
@@ -86,5 +112,23 @@ mod tests {
     #[test]
     fn defaults_are_valid() {
         assert!(Settings::default().valid());
+    }
+    #[test]
+    fn old_profiles_opt_out_until_saved() {
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"effect":"Breathing","color":"e265f9"}"#).unwrap();
+        assert!(!settings.keep_active && !settings.diagnostics);
+        assert_eq!(settings.sleep, SleepTimers::default());
+        settings.sleep = SleepTimers {
+            plugged_in: 300,
+            battery: 30,
+        };
+        assert!(settings.valid());
+        settings.keep_active = true;
+        settings.diagnostics = true;
+        assert_eq!(
+            settings,
+            serde_json::from_slice::<Settings>(&serde_json::to_vec(&settings).unwrap()).unwrap()
+        );
     }
 }
